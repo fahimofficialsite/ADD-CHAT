@@ -11,7 +11,7 @@
     <style>
         :root {
             --primary: #2563eb; --accent: #8b5cf6; --light: #f8fafc; --dark: #0f172a;
-            --error: #ef4444; --primary-light: #93c5fd; --gray: #64748b;
+            --error: #ef4444; --primary-light: #93c5fd; --gray: #64748b; --success: #10b981;
             --transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1); --card-radius: 24px;
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -103,7 +103,7 @@
             display: flex; align-items: center; padding: 15px; background: #1e293b;
             flex-shrink: 0;
         }
-        .panel-header .back-button { /* Reusing search-button style */
+        .panel-header .back-button {
              width: 45px; height: 45px; background: none; border: 1px solid rgba(255,255,255,0.2);
             color: white; border-radius: 50%; cursor: pointer;
         }
@@ -115,6 +115,16 @@
             width: 100%; padding: 14px; margin-bottom: 20px; border: 1px solid var(--gray);
             background: #1e293b; border-radius: 10px; color: white; font-size: 16px;
         }
+        .search-result-item {
+            display: flex; align-items: center; padding: 10px; border-radius: 10px;
+            cursor: pointer; transition: background-color 0.2s;
+        }
+        .search-result-item:hover { background-color: rgba(255,255,255,0.05); }
+        .add-friend-btn {
+            margin-left: auto; background: none; border: 1px solid var(--accent);
+            color: var(--accent-light); padding: 5px 10px; border-radius: 20px; cursor: pointer;
+        }
+        .add-friend-btn:hover { background-color: var(--accent); color: white; }
 
         /* --- Profile Screen Specifics --- */
         #profile-screen .profile-pic-large {
@@ -125,7 +135,7 @@
             background-size: cover; background-position: center;
         }
         #profile-screen .profile-pic-large::after {
-            content: 'EDIT'; position: absolute; bottom: 0; left: 0; width: 100%;
+            content: 'CHANGE'; position: absolute; bottom: 0; left: 0; width: 100%;
             background: rgba(0,0,0,0.6); color: white; text-align: center;
             padding: 5px 0; font-size: 12px; font-weight: bold;
             border-bottom-left-radius: 60px; border-bottom-right-radius: 60px;
@@ -137,7 +147,7 @@
         }
         .profile-details li span { display: block; }
         .profile-details .label { font-size: 0.9em; color: var(--primary-light); margin-bottom: 5px; }
-        .profile-details .value { font-size: 1.1em; font-weight: 500; color: white; }
+        .profile-details .value { font-size: 1.1em; font-weight: 500; color: white; word-wrap: break-word; }
 
     </style>
 </head>
@@ -202,7 +212,6 @@
                 </ul>
             </div>
         </div>
-
     </div>
 
     <script>
@@ -217,23 +226,20 @@
 
         const auth = firebase.auth();
         const database = firebase.database();
-        const storage = firebase.storage(); // Initialize Firebase Storage
+        const storage = firebase.storage();
 
         let currentUserId = null;
         let currentUserData = null;
 
-        // --- Utility Functions ---
         const openPanel = (panelId) => document.getElementById(panelId).classList.add('open');
         const closePanel = (panelId) => document.getElementById(panelId).classList.remove('open');
 
-        // --- User Authentication & Data Handling ---
         auth.onAuthStateChanged(user => {
             if (user) {
                 currentUserId = user.uid;
                 const userDataString = localStorage.getItem('addChatUser');
                 if (userDataString) {
                     currentUserData = JSON.parse(userDataString);
-                    // Fetch latest data to get profile picture URL
                     database.ref(`users/${currentUserId}`).on('value', (snapshot) => {
                         currentUserData = { uid: currentUserId, ...snapshot.val() };
                         localStorage.setItem('addChatUser', JSON.stringify(currentUserData));
@@ -241,7 +247,7 @@
                     });
                     loadFriendsList(currentUserId);
                 } else {
-                    auth.signOut(); // Force sign out if local data is missing
+                    auth.signOut();
                 }
             } else {
                 window.location.href = 'index.html';
@@ -249,11 +255,8 @@
         });
 
         function populateUserInfo(userData) {
-            // Update sidebar
             updateProfilePic(document.getElementById('sidebar-profile-pic'), userData);
             document.getElementById('sidebar-username').textContent = `${userData.firstName} ${userData.lastName}`;
-            
-            // Update profile panel
             updateProfilePic(document.getElementById('profile-pic-large'), userData);
             document.getElementById('profile-fullname').textContent = `${userData.firstName} ${userData.lastName}`;
             document.getElementById('profile-username').textContent = `@${userData.username}`;
@@ -272,16 +275,13 @@
             }
         }
 
-        // --- File Upload Logic ---
         function handleProfilePictureUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
-
             const uploadRef = storage.ref(`profile_pictures/${currentUserId}/${file.name}`);
             const uploadTask = uploadRef.put(file);
-
             uploadTask.on('state_changed', 
-                (snapshot) => { /* Can be used for progress bar */ }, 
+                null, 
                 (error) => { console.error("Upload failed:", error); alert("Image upload failed."); }, 
                 () => {
                     uploadTask.snapshot.ref.getDownloadURL().then((downloadURL) => {
@@ -292,20 +292,14 @@
             );
         }
 
-        // --- UI & Event Listeners ---
         document.addEventListener('DOMContentLoaded', () => {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('overlay');
-            const menuButton = document.getElementById('menu-button');
-            const searchButton = document.getElementById('search-button');
-            const searchInput = document.getElementById('search-input');
-            const searchResults = document.getElementById('search-results');
+            const sidebar = document.getElementById('sidebar'), overlay = document.getElementById('overlay');
+            const menuButton = document.getElementById('menu-button'), searchButton = document.getElementById('search-button');
+            const searchInput = document.getElementById('search-input'), searchResults = document.getElementById('search-results');
 
-            // Sidebar and Overlay toggling
             menuButton.addEventListener('click', () => { sidebar.classList.add('open'); overlay.classList.add('visible'); });
             overlay.addEventListener('click', () => { sidebar.classList.remove('open'); overlay.classList.remove('visible'); });
             
-            // Panel Navigation
             document.getElementById('menu-add-friend').addEventListener('click', () => { openPanel('search-screen'); sidebar.classList.remove('open'); overlay.classList.remove('visible'); });
             searchButton.addEventListener('click', () => openPanel('search-screen'));
             document.getElementById('search-back-button').addEventListener('click', () => closePanel('search-screen'));
@@ -313,24 +307,17 @@
             document.getElementById('menu-profile').addEventListener('click', () => { openPanel('profile-screen'); sidebar.classList.remove('open'); overlay.classList.remove('visible'); });
             document.getElementById('profile-back-button').addEventListener('click', () => closePanel('profile-screen'));
             
-            // Profile Picture Upload Trigger
-            document.getElementById('profile-pic-large').addEventListener('click', () => {
-                document.getElementById('profile-pic-upload').click();
-            });
+            document.getElementById('profile-pic-large').addEventListener('click', () => document.getElementById('profile-pic-upload').click());
             document.getElementById('profile-pic-upload').addEventListener('change', handleProfilePictureUpload);
             
-            // Logout
             document.getElementById('logout-button').addEventListener('click', () => {
                 auth.signOut().then(() => { localStorage.clear(); window.location.href = 'index.html'; });
             });
 
-            // Search functionality
             let searchTimeout;
             searchInput.addEventListener('input', () => {
                 clearTimeout(searchTimeout);
-                searchTimeout = setTimeout(() => {
-                    performSearch(searchInput.value.trim(), searchResults);
-                }, 300);
+                searchTimeout = setTimeout(() => performSearch(searchInput.value.trim(), searchResults), 300);
             });
         });
 
@@ -344,27 +331,23 @@
                     return;
                 }
                 snapshot.forEach(childSnapshot => {
-                    const user = childSnapshot.val();
-                    const userId = childSnapshot.key;
+                    const user = childSnapshot.val(), userId = childSnapshot.key;
                     if (userId === currentUserId) return;
                     
                     const resultItem = document.createElement('div');
-                    resultItem.className = 'chat-item'; // Reusing chat-item style
+                    resultItem.className = 'search-result-item';
                     resultItem.innerHTML = `
                         <div class="profile-pic" id="search-pic-${userId}"></div>
-                        <div class="chat-info">
-                            <h3>${user.firstName} ${user.lastName}</h3>
-                            <p>@${user.username}</p>
+                        <div class="chat-info" style="margin-left: 15px;">
+                            <h3>${user.firstName} ${user.lastName}</h3><p>@${user.username}</p>
                         </div>
-                        <button class="menu-button add-friend-btn" data-uid="${userId}">+</button>
-                    `;
+                        <button class="add-friend-btn" data-uid="${userId}">Add</button>`;
                     resultsContainer.appendChild(resultItem);
                     updateProfilePic(document.getElementById(`search-pic-${userId}`), user);
                 });
             });
         }
         
-        // Event delegation for adding friends from search results
         document.getElementById('search-results').addEventListener('click', (e) => {
             if (e.target && e.target.classList.contains('add-friend-btn')) {
                 const friendId = e.target.dataset.uid;
@@ -380,10 +363,10 @@
             const chatList = document.getElementById('chat-list');
             friendsRef.on('value', (snapshot) => {
                 if (!snapshot.exists()) {
-                    chatList.innerHTML = `<p style="text-align:center; padding:50px; color:var(--gray);">Add friends from the search menu to start chatting!</p>`;
+                    chatList.innerHTML = `<p style="text-align:center; padding:50px; color:var(--gray);">Add friends to start chatting!</p>`;
                     return;
                 }
-                chatList.innerHTML = ''; // Clear list before repopulating
+                chatList.innerHTML = '';
                 snapshot.forEach(friendSnapshot => {
                     const friendId = friendSnapshot.key;
                     database.ref(`users/${friendId}`).once('value', (userSnapshot) => {
@@ -393,18 +376,15 @@
                             chatItem.className = 'chat-item';
                             chatItem.innerHTML = `
                                 <div class="profile-pic" id="chat-pic-${friendId}"></div>
-                                <div class="chat-info">
-                                    <h3>${friendData.firstName} ${friendData.lastName}</h3>
-                                    <p>@${friendData.username}</p>
-                                </div>`;
+                                <div class="chat-info"><h3>${friendData.firstName} ${friendData.lastName}</h3><p>@${friendData.username}</p></div>`;
                             chatList.appendChild(chatItem);
                             updateProfilePic(document.getElementById(`chat-pic-${friendId}`), friendData);
                             
+                            // *** BUG FIX IS HERE ***
                             chatItem.addEventListener('click', () => {
                                 localStorage.setItem('selectedFriend', JSON.stringify({ uid: friendId, ...friendData }));
-                                // Placeholder for opening chat window
-                                alert(`Opening chat with ${friendData.firstName}`);
-                                // window.location.href = 'chat.html';
+                                // The alert is removed and the redirection is now active.
+                                window.location.href = 'chat.html';
                             });
                         }
                     });
