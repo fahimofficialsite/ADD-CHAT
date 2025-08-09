@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AddChat | Premium Login</title>
+    <script src="https://www.gstatic.com/firebasejs/8.6.8/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.6.8/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.6.8/firebase-database.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --accent: #8b5cf6;
+            --light: #f8fafc;
+            --dark: #0f172a;
+            --error: #ef4444;
+            --primary-light: #93c5fd;
+            --gray: #64748b;
+            --transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            --shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+            --card-radius: 24px;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: var(--light);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            overflow: hidden;
+        }
+        
+        /* --- Splash Screen Styles --- */
+        #splash-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #0f172a; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 100;
+            transition: opacity 0.8s ease-out, visibility 0.8s ease-out;
+            visibility: visible; opacity: 1;
+        }
+        #splash-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+        .splash-logo {
+            width: 100px; height: 100px; position: relative;
+            animation: popIn 1s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .splash-logo .bubble {
+            width: 100%; height: 100%; background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-radius: 50% 50% 50% 10%; transform: rotate(45deg);
+        }
+        .splash-logo .dots {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg);
+            display: flex; gap: 8px;
+        }
+        .splash-logo .dot {
+            width: 10px; height: 10px; background: white; border-radius: 50%;
+            opacity: 0; animation: dotFadeIn 0.5s forwards;
+        }
+        .splash-logo .dot:nth-child(1) { animation-delay: 0.8s; }
+        .splash-logo .dot:nth-child(2) { animation-delay: 1s; }
+        .splash-logo .dot:nth-child(3) { animation-delay: 1.2s; }
+        .splash-text {
+            font-family: 'Montserrat', sans-serif; font-size: 36px; font-weight: 700;
+            margin-top: 20px; color: white; opacity: 0; animation: textFadeUp 1s forwards 0.5s;
+        }
+        .splash-date {
+            font-family: 'Poppins', sans-serif; font-size: 16px; font-weight: 400;
+            color: var(--primary-light); margin-top: 10px; opacity: 0; animation: textFadeUp 1s forwards 0.7s;
+        }
+
+        /* --- Main Container Styles --- */
+        .container {
+            width: 100%; max-width: 460px;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-radius: var(--card-radius); box-shadow: var(--shadow);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            overflow: hidden; position: relative;
+            display: flex; flex-direction: column;
+            opacity: 0; transform: translateY(20px);
+            transition: opacity 0.8s ease-out, transform 0.8s ease-out;
+        }
+        .container.visible { opacity: 1; transform: translateY(0); }
+        
+        .main-content {
+            flex-grow: 1; /* Allows this section to take available space */
+            position: relative;
+            overflow: hidden;
+        }
+        .top-bar-container {
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+            padding: 0 20px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            position: relative; z-index: 3; flex-shrink: 0;
+        }
+        .top-bar { height: 100px; display: flex; align-items: center; gap: 16px; }
+        .header h2 {
+            font-size: 28px; font-weight: 700; font-family: 'Montserrat', sans-serif;
+            background: linear-gradient(to right, white, var(--primary-light));
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        .header p { margin: 4px 0 0; font-size: 14px; color: rgba(255, 255, 255, 0.85); font-weight: 300; }
+        .login-content { padding: 30px; position: absolute; width: 100%; top: 0; left: 0; }
+        
+        .form-step {
+            display: none; flex-direction: column; gap: 24px;
+            animation: slideInFromRight 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .form-step.active { display: flex; }
+        .form-step.exiting { animation: slideOutToLeft 0.6s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+        .form-step h3 {
+            color: white; font-size: 22px; font-weight: 600; margin-bottom: 5px;
+            position: relative; display: inline-block; font-family: 'Montserrat', sans-serif;
+        }
+        .form-step h3::after {
+            content: ""; position: absolute; bottom: -8px; left: 0;
+            width: 50px; height: 3px; background: linear-gradient(to right, var(--primary), var(--accent));
+            border-radius: 3px;
+        }
+        
+        .input-group { position: relative; }
+        .input-group label { font-weight: 500; color: var(--gray-light); margin-bottom: 8px; font-size: 14px; }
+        .input-group input, .input-group select {
+            width: 100%; padding: 16px 18px; background: rgba(15, 23, 42, 0.7);
+            border: 2px solid rgba(255, 255, 255, 0.07); border-radius: 12px;
+            font-size: 16px; color: white; font-family: 'Poppins', sans-serif;
+            transition: var(--transition); outline: none;
+        }
+        .input-group input:focus, .input-group select:focus { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25); }
+        .input-group input::placeholder { color: rgba(255, 255, 255, 0.4); }
+        .input-group input.error, .input-group select.error { border-color: var(--error); }
+        .input-group .error-message {
+            color: var(--error); font-size: 13px; font-weight: 500;
+            height: 18px; margin-top: 6px; padding-left: 5px;
+        }
+        .input-group select {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='white' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 16px center; background-size: 16px; appearance: none;
+        }
+        
+        .name-inputs { display: flex; gap: 16px; }
+        .name-inputs .input-group { flex: 1; }
+        .username-input-container { position: relative; display: flex; align-items: center; width: 100%; }
+        .username-input-container input { padding-left: 45px; }
+        .username-input-container::before { content: '@'; position: absolute; left: 18px; color: var(--primary); font-size: 20px; font-weight: bold; z-index: 2; }
+        .profile-pic-icon {
+            position: absolute; right: 15px; top: 50%; transform: translateY(-50%); font-size: 28px;
+            cursor: pointer; color: var(--primary); background: rgba(37, 99, 235, 0.1);
+            border-radius: 50%; width: 45px; height: 45px; display: flex; justify-content: center; align-items: center;
+            transition: var(--transition); border: 2px solid rgba(37, 99, 235, 0.3);
+        }
+        .profile-pic-icon:hover { background: rgba(37, 99, 235, 0.2); transform: translateY(-50%) scale(1.1); }
+        .date-selects { display: flex; gap: 12px; width: 100%; }
+        .date-selects select { flex: 1; }
+        .switch-text { color: var(--primary-light); text-align: center; margin-top: 10px; font-size: 14px; }
+        .switch-text a { color: var(--accent-light); text-decoration: none; font-weight: 500; }
+        
+        .status-container {
+            flex-shrink: 0; padding: 20px 30px; text-align: center; position: relative;
+            background: rgba(15, 23, 42, 0.5); border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .emoji-container { font-size: 48px; height: 60px; line-height: 60px; }
+        .emoji { display: none; animation: float 4s ease-in-out infinite; }
+        .emoji.active { display: inline-block; }
+        .status-text { height: 40px; font-size: 15px; color: var(--primary-light); font-weight: 400; line-height: 1.4; }
+        .loading-bar-container { position: absolute; bottom: 0; left: 0; width: 100%; height: 6px; background-color: rgba(255, 255, 255, 0.1); }
+        .loading-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--primary), var(--accent)); transition: width 0.8s cubic-bezier(0.22, 0.61, 0.36, 1); }
+
+        .next-button-container { position: absolute; bottom: 15px; right: 20px; width: 70px; height: 70px; z-index: 21; }
+        .next-button {
+            width: 100%; height: 100%; background: linear-gradient(135deg, var(--primary), var(--accent));
+            border: none; border-radius: 50%; cursor: pointer; box-shadow: var(--shadow);
+            transition: var(--transition); display: flex; justify-content: center; align-items: center;
+        }
+        .next-button::before { content: "→"; font-size: 32px; color: white; font-weight: 700; }
+        .next-button:hover { transform: translateY(-5px) scale(1.05); }
+        .next-button:disabled { background: var(--gray); cursor: not-allowed; transform: none; box-shadow: none; }
+        .loader {
+            position: absolute; border: 5px solid rgba(255, 255, 255, 0.1);
+            border-top: 5px solid white; border-radius: 50%;
+            width: 60px; height: 60px; animation: spin 1s linear infinite; display: none;
+        }
+        
+        @keyframes popIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        @keyframes textFadeUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes dotFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes containerFadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideInFromRight { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes slideOutToLeft { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-30px); } }
+        @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        
+        /* --- Mobile Responsive Styles --- */
+        @media (max-width: 480px) {
+            body { padding: 0; }
+            .container {
+                max-width: 100%;
+                height: 100vh;
+                border-radius: 0;
+            }
+            .top-bar { height: 80px; }
+            .header h2 { font-size: 24px; }
+            .header p { font-size: 13px; }
+            .login-content { padding: 20px; }
+            .form-step { gap: 20px; }
+            .form-step h3 { font-size: 20px; }
+            .name-inputs { flex-direction: column; gap: 20px; }
+            .date-selects { gap: 8px; }
+            .status-container { padding: 15px 20px; }
+            .emoji-container { font-size: 40px; height: 50px; line-height: 50px; }
+            .status-text { height: 35px; font-size: 14px; }
+            .next-button-container { width: 60px; height: 60px; bottom: 10px; right: 15px; }
+            .next-button::before { font-size: 28px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="splash-screen">
+        <div class="splash-logo">
+            <div class="bubble"></div><div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        </div>
+        <h1 class="splash-text">AddChat</h1><p class="splash-date" id="splash-date"></p>
+    </div>
+
+    <div class="container">
+        <div class="top-bar-container">
+            <div class="top-bar"><div class="header"><h2>AddChat</h2><p>Connect with Friends & Start Chatting</p></div></div>
+        </div>
+        <div class="main-content">
+            <div class="login-content">
+                <div id="step-1" class="form-step">
+                    <h3>Welcome Back</h3>
+                    <div class="input-group"><label for="loginEmail">Email Address</label><input type="email" id="loginEmail" placeholder="your.email@example.com"><div class="error-message"></div></div>
+                    <div class="input-group"><label for="loginPassword">Password</label><input type="password" id="loginPassword" placeholder="••••••••"><div class="error-message"></div></div>
+                    <p class="switch-text">Don't have an account? <a href="#" id="show-register">Create Account</a></p>
+                </div>
+                <div id="step-2" class="form-step">
+                    <h3>Create Account</h3>
+                    <div class="input-group"><label for="email">Email Address</label><input type="email" id="email" placeholder="your.email@example.com"><div class="error-message"></div></div>
+                    <div class="input-group"><label for="password">Password</label><input type="password" id="password" placeholder="Minimum 6 characters"><div class="error-message"></div></div>
+                    <p class="switch-text">Already have an account? <a href="#" id="show-login">Sign In</a></p>
+                </div>
+                <div id="step-3" class="form-step">
+                    <h3>Personal Details</h3>
+                    <div class="name-inputs">
+                        <div class="input-group"><label for="firstName">First Name</label><input type="text" id="firstName" placeholder="John"><div class="error-message"></div></div>
+                        <div class="input-group"><label for="lastName">Last Name</label><input type="text" id="lastName" placeholder="Doe"><div class="error-message"></div></div>
+                    </div>
+                    <div class="input-group">
+                        <label for="gender">Gender</label><select id="gender"><option value="">Select Gender</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select><div class="error-message"></div>
+                    </div>
+                </div>
+                <div id="step-4" class="form-step">
+                    <h3>Date of Birth</h3>
+                    <div class="input-group">
+                         <label for="day">Please enter your date of birth below</label>
+                        <div class="date-selects"><select id="day"></select><select id="month"></select><select id="year"></select></div>
+                        <div class="error-message" id="dob-error"></div>
+                    </div>
+                </div>
+                <div id="step-5" class="form-step">
+                    <h3>Profile Setup</h3>
+                    <div class="input-group">
+                        <label for="username">Username</label>
+                        <div class="username-input-container"><input type="text" id="username" placeholder="yourusername"><span class="profile-pic-icon" id="profilePicButton"></span></div>
+                         <div class="error-message"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="status-container">
+            <div class="emoji-container">
+                <span id="emoji-1" class="emoji">👋</span><span id="emoji-2" class="emoji">🤔</span><span id="emoji-3" class="emoji">📝</span><span id="emoji-4" class="emoji">🎂</span><span id="emoji-5" class="emoji">😊</span>
+            </div>
+            <div class="status-text"><span id="typing-text"></span></div>
+             <div class="next-button-container">
+                <button class="next-button" id="next-button"></button><div id="loader" class="loader"></div>
+            </div>
+        </div>
+        <div class="loading-bar-container"><div id="loading-bar" class="loading-bar"></div></div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyBhyv05v4a4LUMVz9ig2NuiykIm08Kstx4",
+            authDomain: "game-3fd5e.firebaseapp.com",
+            databaseURL: "https://game-3fd5e-default-rtdb.firebaseio.com",
+            projectId: "game-3fd5e",
+            storageBucket: "game-3fd5e.firebasestorage.app",
+            messagingSenderId: "212843120487",
+            appId: "1:212843120487:web:696cce0d159c3be71311c2"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const database = firebase.database();
+
+        let currentStep = 1, isRegistering = false;
+        const totalSteps = 5;
+
+        const nextButton = document.getElementById('next-button'), loader = document.getElementById('loader'),
+              loadingBar = document.getElementById('loading-bar'), typingTextElement = document.getElementById('typing-text'),
+              profilePicButton = document.getElementById('profilePicButton'), showRegisterLink = document.getElementById('show-register'),
+              showLoginLink = document.getElementById('show-login');
+
+        const inputs = {
+            loginEmail: document.getElementById('loginEmail'), loginPassword: document.getElementById('loginPassword'),
+            email: document.getElementById('email'), password: document.getElementById('password'),
+            firstName: document.getElementById('firstName'), lastName: document.getElementById('lastName'),
+            gender: document.getElementById('gender'), day: document.getElementById('day'), month: document.getElementById('month'),
+            year: document.getElementById('year'), username: document.getElementById('username')
+        };
+        
+        const texts = [
+            "Welcome back! Please sign in to continue.", "Let's get you started. First, your email and a secure password.",
+            "Great! Now tell us a little about yourself.", "When were you born? We'd love to celebrate with you!", "Almost there! Choose a unique username and a profile emoji."
+        ];
+        const profileEmojis = ['😊', '😎', '🤩', '🥳', '🤠', '😇', '🧐', '😍', '🤓', '🥰', '😜'];
+        let typingInterval;
+
+        const switchForm = (targetStep, isRegisterFlow) => {
+            const currentForm = document.querySelector('.form-step.active');
+            if (currentForm) {
+                currentForm.classList.add('exiting');
+                currentForm.addEventListener('animationend', () => {
+                    currentForm.classList.remove('active', 'exiting');
+                    isRegistering = isRegisterFlow;
+                    currentStep = targetStep;
+                    updateUI();
+                }, { once: true });
+            }
+        };
+
+        function updateUI() {
+            document.getElementById(`step-${currentStep}`).classList.add('active');
+            document.querySelectorAll('.emoji').forEach(e => e.classList.remove('active'));
+            document.getElementById(`emoji-${currentStep}`).classList.add('active');
+            clearTimeout(typingInterval);
+            typeText(texts[isRegistering ? currentStep - 1 : 0]);
+            loadingBar.style.width = `${isRegistering ? ((currentStep - 1) / totalSteps) * 100 : 0}%`;
+        }
+        
+        function typeText(text, index = 0) {
+            typingTextElement.textContent = text.substring(0, index);
+            if (index < text.length) typingInterval = setTimeout(() => typeText(text, index + 1), 30);
+        }
+
+        const showLoader = () => { loader.style.display = 'block'; nextButton.disabled = true; };
+        const hideLoader = () => { loader.style.display = 'none'; nextButton.disabled = false; };
+
+        const showError = (inputEl, message) => {
+            inputEl.classList.add('error');
+            const errorDiv = inputEl.parentElement.querySelector('.error-message') || inputEl.parentElement.parentElement.querySelector('.error-message');
+            if(errorDiv) errorDiv.textContent = message;
+        };
+        const clearErrors = () => {
+            document.querySelectorAll('.input-group input, .input-group select').forEach(el => {
+                el.classList.remove('error');
+                const errorDiv = el.parentElement.querySelector('.error-message') || el.parentElement.parentElement.querySelector('.error-message');
+                if (errorDiv) errorDiv.textContent = '';
+            });
+        };
+        const validateEmail = email => /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(String(email).toLowerCase());
+
+        function validateStep() {
+            clearErrors(); let isValid = true;
+            if (currentStep === 1) {
+                if (!validateEmail(inputs.loginEmail.value)) { isValid = false; showError(inputs.loginEmail, 'Please enter a valid email.'); }
+                if (!inputs.loginPassword.value) { isValid = false; showError(inputs.loginPassword, 'Password is required.'); }
+            } else if (currentStep === 2) {
+                if (!validateEmail(inputs.email.value)) { isValid = false; showError(inputs.email, 'Please enter a valid email.'); }
+                if (inputs.password.value.length < 6) { isValid = false; showError(inputs.password, 'Password must be at least 6 characters.'); }
+            } else if (currentStep === 3) {
+                if (!inputs.firstName.value.trim()) { isValid = false; showError(inputs.firstName, 'First name is required.'); }
+                if (!inputs.lastName.value.trim()) { isValid = false; showError(inputs.lastName, 'Last name is required.'); }
+                if (!inputs.gender.value) { isValid = false; showError(inputs.gender, 'Please select a gender.'); }
+            } else if (currentStep === 4) {
+                if (!inputs.day.value || !inputs.month.value || !inputs.year.value) { isValid = false; showError(inputs.day, 'Please select a complete date.'); }
+            } else if (currentStep === 5) {
+                if (!inputs.username.value.trim()) { isValid = false; showError(inputs.username, 'Username is required.'); }
+            }
+            return isValid;
+        }
+        
+        nextButton.addEventListener('click', async () => {
+            if (!validateStep()) return;
+            showLoader();
+            if (currentStep === 1) {
+                try {
+                    const cred = await auth.signInWithEmailAndPassword(inputs.loginEmail.value, inputs.loginPassword.value);
+                    const userData = (await database.ref('users/' + cred.user.uid).once('value')).val();
+                    if (!userData) throw new Error('User data not found.');
+                    localStorage.setItem('addChatUser', JSON.stringify({ uid: cred.user.uid, ...userData }));
+                    typeText("Login successful! Redirecting..."); loadingBar.style.width = '100%';
+                    setTimeout(() => window.location.href = 'home.html', 1500);
+                } catch (error) { showError(inputs.loginPassword, 'Login failed. Please check your credentials.'); hideLoader(); }
+            } else if (currentStep < totalSteps) {
+                await new Promise(resolve => setTimeout(resolve, 500));
+                switchForm(currentStep + 1, true); hideLoader();
+            } else {
+                const username = inputs.username.value.trim();
+                const isTaken = await database.ref('users').orderByChild('username').equalTo(username).once('value').then(s => s.exists());
+                if (isTaken) { showError(inputs.username, 'This username is already taken.'); hideLoader(); return; }
+                try {
+                    const cred = await auth.createUserWithEmailAndPassword(inputs.email.value, inputs.password.value);
+                    const userData = {
+                        firstName: inputs.firstName.value.trim(), lastName: inputs.lastName.value.trim(), gender: inputs.gender.value,
+                        dob: { day: inputs.day.value, month: inputs.month.value, year: inputs.year.value },
+                        username: username, profileEmoji: profilePicButton.textContent, joiningTime: new Date().toISOString()
+                    };
+                    await database.ref('users/' + cred.user.uid).set(userData);
+localStorage.setItem('addChatUser', JSON.stringify({ uid: cred.user.uid, ...userData }));
+                    typeText("Account created! Redirecting..."); loadingBar.style.width = '100%';
+                    setTimeout(() => window.location.href = 'home.html', 1500);
+                } catch (error) {
+                    if (error.code === 'auth/email-already-in-use') { switchForm(2, true); showError(inputs.email, 'This email is already in use.'); }
+                    else { alert('An error occurred. Please try again.'); }
+                    hideLoader();
+                }
+            }
+        });
+
+        showRegisterLink.addEventListener('click', (e) => { e.preventDefault(); switchForm(2, true); });
+        showLoginLink.addEventListener('click', (e) => { e.preventDefault(); switchForm(1, false); });
+        profilePicButton.addEventListener('click', () => { profilePicButton.textContent = profileEmojis[Math.floor(Math.random() * profileEmojis.length)]; });
+
+        function init() {
+            // Splash Screen Logic
+            const splashScreen = document.getElementById('splash-screen');
+            const container = document.querySelector('.container');
+            const splashDate = document.getElementById('splash-date');
+            splashDate.textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            
+            setTimeout(() => {
+                splashScreen.classList.add('hidden');
+                container.classList.add('visible');
+            }, 4000);
+
+            // Form Logic
+            const createOption = (val, txt) => { const opt = document.createElement('option'); opt.value = val; opt.textContent = txt; return opt; };
+            const currentYear = new Date().getFullYear();
+            inputs.year.appendChild(createOption("", "Year"));
+            for (let i = currentYear; i >= currentYear - 100; i--) inputs.year.appendChild(createOption(i, i));
+            inputs.month.appendChild(createOption("", "Month"));
+            ['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((m, i) => inputs.month.appendChild(createOption(i + 1, m)));
+            inputs.day.appendChild(createOption("", "Day"));
+            const updateDays = () => {
+                const day = inputs.day.value; inputs.day.innerHTML = ''; inputs.day.appendChild(createOption("", "Day"));
+                if (inputs.month.value && inputs.year.value) {
+                    const daysInMonth = new Date(inputs.year.value, inputs.month.value, 0).getDate();
+                    for (let i = 1; i <= daysInMonth; i++) inputs.day.appendChild(createOption(i, i));
+                    if (day) inputs.day.value = day;
+                }
+            };
+            inputs.month.addEventListener('change', updateDays);
+            inputs.year.addEventListener('change', updateDays);
+            profilePicButton.textContent = profileEmojis[0];
+            updateUI();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
